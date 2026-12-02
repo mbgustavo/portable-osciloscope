@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QLabel>
+#include <QPushButton>
 
 #include <cstdlib>
 
@@ -33,6 +34,15 @@ int main(int argc, char* argv[]) {
   const auto* selector = availableWindow.findChild<QComboBox*>("inputDeviceSelector");
   if (selector == nullptr || !selector->isEnabled() || selector->count() != 2 || selector->itemData(0).toInt() != 4 ||
       selector->itemData(1).toInt() != 9 || availableWindow.selectedInputDevice() != std::optional<int>(9)) {
+    return EXIT_FAILURE;
+  }
+  auto* start = availableWindow.findChild<QPushButton*>("startCaptureButton");
+  auto* stop = availableWindow.findChild<QPushButton*>("stopCaptureButton");
+  if (start == nullptr || !start->isEnabled() || stop == nullptr || stop->isEnabled()) {
+    return EXIT_FAILURE;
+  }
+  availableWindow.setCaptureState(AudioStreamState::Running);
+  if (start->isEnabled() || !stop->isEnabled()) {
     return EXIT_FAILURE;
   }
 
