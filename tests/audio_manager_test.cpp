@@ -13,8 +13,20 @@ class FakeBackend final : public AudioManager::Backend {
 public:
   int initialize_result{paNoError};
   int terminate_result{paNoError};
+  int open_result{paNoError};
+  int start_result{paNoError};
+  int stop_result{paNoError};
+  int close_result{paNoError};
   int initialize_calls{0};
   int terminate_calls{0};
+  int open_calls{0};
+  int start_calls{0};
+  int stop_calls{0};
+  int close_calls{0};
+  int opened_device{-1};
+  Callback callback{};
+  void* callback_data{};
+  int fake_stream{1};
   std::string error_text{"Fake PortAudio error"};
   std::vector<std::optional<AudioInputDevice>> devices;
   int default_input_device{-1};
@@ -54,7 +66,109 @@ public:
     return index >= 0 && static_cast<std::size_t>(index) < devices.size() ? devices[static_cast<std::size_t>(index)]
                                                                           : std::nullopt;
   }
+
+  int openInputStream(void** stream, int deviceIndex, int channels, double sampleRate, unsigned long framesPerBuffer,
+                      Callback callbackValue, void* userData) override {
+    ++open_calls;
+    opened_device = deviceIndex;
+    callback = callbackValue;
+    callback_data = userData;
+    if (channels != 1 || sampleRate != kCaptureSampleRate || framesPerBuffer != kCaptureFramesPerBuffer) {
+      return paInvalidSampleRate;
+    }
+    if (open_result == paNoError) {
+      *stream = &fake_stream;
+    }
+    return open_result;
+  }
+  int startStream(void* /*stream*/) override {
+    ++start_calls;
+    return start_result;
+  }
+  int stopStream(void* /*stream*/) override {
+    ++stop_calls;
+    return stop_result;
+  }
+  int closeStream(void* /*stream*/) override {
+    ++close_calls;
+    return close_result;
+  }
 };
+
+bool testCaptureLifecycleAndHandoff() {
+  FakeBackend backend;
+  backend.devices = {
+      AudioInputDevice{.index = 0, .name = "Mic", .max_input_channels = 1, .default_sample_rate = 48000.0}};
+  AudioManager manager(backend);
+  if (!manager.initialize().succeeded() || !manager.startCapture(0).succeeded() ||
+      manager.streamState() != AudioStreamState::Running || backend.open_calls != 1 || backend.start_calls != 1 ||
+      backend.opened_device != 0 || manager.startCapture(0).error_code != AudioErrorCode::InvalidStreamState) {
+    return false;
+  }
+  const float incoming[]{0.25F, -0.5F, 0.75F};
+  if (backend.callback == nullptr ||
+      backend.callback(incoming, nullptr, 3, nullptr, 0, backend.callback_data) != paContinue) {
+    return false;
+  }
+  float outgoing[3]{};
+  if (manager.readCapturedSamples(outgoing, 3) != 3 || outgoing[0] != incoming[0] || outgoing[1] != incoming[1] ||
+      outgoing[2] != incoming[2]) {
+    return false;
+  }
+  if (!manager.stopCapture().succeeded() || manager.streamState() != AudioStreamState::Idle ||
+      backend.stop_calls != 1 || backend.close_calls != 1) {
+    return false;
+  }
+  return manager.startCapture(0).succeeded() && manager.stopCapture().succeeded();
+}
+
+bool testCaptureFailures() {
+  FakeBackend backend;
+  backend.devices = {
+      AudioInputDevice{.index = 0, .name = "Mic", .max_input_channels = 1, .default_sample_rate = 48000.0}};
+  AudioManager manager(backend);
+  if (!manager.initialize().succeeded()) {
+    return false;
+  }
+  if (manager.startCapture(99).error_code != AudioErrorCode::InvalidDevice || backend.open_calls != 0) {
+    return false;
+  }
+  backend.open_result = paUnanticipatedHostError;
+  if (manager.startCapture(0).error_code != AudioErrorCode::StreamOpenFailed ||
+      manager.streamState() != AudioStreamState::Error) {
+    return false;
+  }
+  backend.open_result = paNoError;
+  backend.start_result = paUnanticipatedHostError;
+  if (manager.startCapture(0).error_code != AudioErrorCode::StreamStartFailed || backend.close_calls != 1) {
+    return false;
+  }
+  backend.start_result = paNoError;
+  if (!manager.startCapture(0).succeeded()) {
+    return false;
+  }
+  backend.stop_result = paUnanticipatedHostError;
+  if (manager.stopCapture().error_code != AudioErrorCode::StreamStopFailed || backend.close_calls != 2 ||
+      manager.streamState() != AudioStreamState::Error) {
+    return false;
+  }
+  backend.stop_result = paNoError;
+  backend.close_result = paUnanticipatedHostError;
+  if (!manager.startCapture(0).succeeded() || manager.stopCapture().error_code != AudioErrorCode::StreamCloseFailed ||
+      manager.streamState() != AudioStreamState::Error) {
+    return false;
+  }
+  const int callsBeforeRetry = backend.open_calls;
+  if (manager.startCapture(0).error_code != AudioErrorCode::InvalidStreamState ||
+      backend.open_calls != callsBeforeRetry) {
+    return false;
+  }
+  backend.close_result = paNoError;
+  if (!manager.stopCapture().succeeded() || manager.streamState() != AudioStreamState::Idle) {
+    return false;
+  }
+  return manager.startCapture(0).succeeded() && manager.shutdown().succeeded() && backend.terminate_calls == 1;
+}
 
 bool testSuccessfulLifecycle() {
   FakeBackend backend;
@@ -168,7 +282,9 @@ bool testEnumerationAfterInitializationFailure() {
 int main() {
   // Run every lifecycle and enumeration check; any failed case makes the executable fail.
   return testSuccessfulLifecycle() && testInitializationFailure() && testDestructorCleanup() &&
-                 testTerminationFailure() && testInputDeviceEnumeration() && testEnumerationAfterInitializationFailure()
+                 testTerminationFailure() && testInputDeviceEnumeration() &&
+                 testEnumerationAfterInitializationFailure() && testCaptureLifecycleAndHandoff() &&
+                 testCaptureFailures()
              ? EXIT_SUCCESS
              : EXIT_FAILURE;
 }

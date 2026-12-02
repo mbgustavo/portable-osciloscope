@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QIcon>
+#include <QPushButton>
 #include <QTimer>
 #include <QtLogging>
 
@@ -22,6 +23,21 @@ int main(int argc, char* argv[]) {
   const std::vector<AudioInputDevice> inputDevices = audioManager.inputDevices();
   const std::optional<int> defaultInputDevice = audioManager.defaultInputDevice();
   MainWindow window(audioResult, inputDevices, defaultInputDevice);
+  // Keep audio ownership outside the window so it outlives the UI and cleans up on exit.
+  QObject::connect(window.findChild<QPushButton*>("startCaptureButton"), &QPushButton::clicked, &window, [&]() {
+    const auto selected = window.selectedInputDevice();
+    if (!selected.has_value()) {
+      return;
+    }
+    const AudioResult result = audioManager.startCapture(*selected);
+    window.setCaptureState(audioManager.streamState(),
+                           result.succeeded() ? QString{} : QString::fromStdString(result.detail));
+  });
+  QObject::connect(window.findChild<QPushButton*>("stopCaptureButton"), &QPushButton::clicked, &window, [&]() {
+    const AudioResult result = audioManager.stopCapture();
+    window.setCaptureState(audioManager.streamState(),
+                           result.succeeded() ? QString{} : QString::fromStdString(result.detail));
+  });
   window.show();
 
   if (QApplication::arguments().contains("--smoke-test")) {

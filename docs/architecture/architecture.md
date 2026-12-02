@@ -158,6 +158,10 @@ src/
 
 Responsibilities:
 
+- Capture one input channel at 44.1 kHz with a 256-frame PortAudio buffer for the initial lifecycle milestone.
+- Copy callback samples into a preallocated single-producer/single-consumer handoff area; the callback does not access
+  Qt or the shifting `RingBuffer` implementation.
+
 - Initialize PortAudio
 - Enumerate devices
 - Open streams

@@ -157,6 +157,11 @@ jobs:
           name: linux-build
           path: build
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -165,7 +170,7 @@ jobs:
             pkg-config \
             clang-format \
             clang-tidy
-          python3 -m pip install --user cmakelang
+          python -m pip install --user cmakelang==0.6.13
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Lint
