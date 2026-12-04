@@ -32,6 +32,7 @@ find_package(
   6.8...<6.9
   REQUIRED
   COMPONENTS Widgets)
+find_package(Threads REQUIRED)
 
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)

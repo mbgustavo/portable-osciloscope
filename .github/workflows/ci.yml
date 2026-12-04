@@ -123,6 +123,7 @@ jobs:
             build/tests/app_startup_smoke_test \
             build/tests/signal_monitor_smoke_test \
             build/tests/audio_manager_test \
+            build/tests/ring_buffer_test \
             build/tests/main_window_test
 
       - name: Install runtime dependencies
