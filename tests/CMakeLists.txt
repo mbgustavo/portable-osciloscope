@@ -16,6 +16,15 @@ osciloscope_enable_coverage(audio_manager_test)
 
 add_test(NAME audio_manager_test COMMAND audio_manager_test)
 
+add_executable(ring_buffer_test ring_buffer_test.cpp ../src/audio/RingBuffer.cpp)
+
+target_include_directories(ring_buffer_test PRIVATE ../src)
+target_link_libraries(ring_buffer_test PRIVATE Threads::Threads)
+
+osciloscope_enable_coverage(ring_buffer_test)
+
+add_test(NAME ring_buffer_test COMMAND ring_buffer_test)
+
 add_executable(
   main_window_test
   main_window_test.cpp

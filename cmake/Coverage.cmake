@@ -48,6 +48,7 @@ function(osciloscope_add_coverage_target)
       DEPENDS portable-osciloscope
               signal_monitor_smoke_test
               audio_manager_test
+              ring_buffer_test
               main_window_test
               app_startup_smoke_test)
   endif()
